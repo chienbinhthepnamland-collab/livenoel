@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay Noel cho TikTok LIVE Studio</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; background: transparent; }
+  body { pointer-events: none; user-select: none; }
+  .stage {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, 56.25vh); height: min(100vh, 177.777778vw);
+    overflow: hidden; container-type: inline-size;
+  }
+  .noel {
+    position: absolute; inset: var(--noel-top, 66%) 0 0;
+    overflow: hidden;
+  }
+  .noel:not(.snow-only) {
+    background: radial-gradient(ellipse at 50% 105%, #235744 0%, #102e28 53%, #091e1d 100%);
+    border-top: 1px solid #d5af64;
+  }
+  .frame {
+    position: absolute; inset: 0; pointer-events: none;
+    border: clamp(3px, 1cqw, 11px) solid transparent;
+    border-image: repeating-linear-gradient(
+      135deg, #b91d39 0 12px, #fff1cf 12px 24px,
+      #17644c 24px 36px, #e9ba6b 36px 48px
+    ) 1;
+    box-shadow: inset 0 0 18px #f4cb7460;
+  }
+  .frame::after {
+    content: ""; position: absolute; inset: 0;
+    border: 1px solid #ffe3a3;
+    animation: glow 2.5s ease-in-out infinite alternate;
+  }
+  .frame .lights { top: 1px; }
+  .frame .bulb { width: clamp(5px, 1.1cqw, 12px); height: clamp(8px, 1.7cqw, 18px); }
+  @keyframes glow {
+    from { box-shadow: inset 0 0 8px #ffbf4a22; }
+    to { box-shadow: inset 0 0 22px #ffbf4a78; }
+  }
+  .guide { display: none; }
+  .preview .guide {
+    display: grid; position: absolute; place-items: center;
+    inset: 2% 4% auto; height: 31%;
+    background: #293e49; color: #e7f0f2;
+    font: 600 clamp(14px, 4cqw, 36px) system-ui, sans-serif;
+  }
+  .preview .guide + .guide { top: 35%; height: calc(var(--noel-top, 66%) - 36%); }
+  .greeting {
+    position: absolute; inset: 23% 14% auto;
+    text-align: center;
+    font: italic 700 clamp(22px, 7cqw, 82px) Georgia, serif;
+    color: #ffdf9b; text-shadow: 0 2px 10px #0009;
+  }
+  canvas, .decor { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lights { position: absolute; top: 0; left: 0; width: 100%; display: flex; justify-content: space-around; }
+  .lights::before {
+    content: ""; position: absolute; inset: -10px 0 auto; height: 18px;
+    border-bottom: 2px solid #244936; border-radius: 0 0 50% 50%;
+  }
+  .bulb {
+    position: relative; top: 8px; width: 8px; height: 13px; border-radius: 45% 45% 60% 60%;
+    background: currentColor; box-shadow: 0 0 10px currentColor;
+    animation: twinkle 2.9s ease-in-out infinite alternate;
+  }
+  .bulb::before { content: ""; position: absolute; inset: -3px 1px auto; height: 4px; border-radius: 2px; background: #244936; }
+  @keyframes twinkle { from { opacity: .45; } to { opacity: 1; } }
+  .corner {
+    position: absolute; bottom: 16%; font-size: clamp(30px, 12cqw, 124px);
+    line-height: 1; filter: drop-shadow(0 3px 5px #172d3a70);
+  }
+  .tree { left: 8%; }
+  .gifts { right: 16%; font-size: clamp(25px, 8cqw, 82px); }
+  @media (prefers-reduced-motion: reduce) { .bulb, .frame::after { animation: none; } }
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="guide">Camera</div>
+<div class="guide">Video đất</div>
+<div class="noel">
+<div class="decor" aria-hidden="true">
+  <div class="greeting">Merry Christmas</div>
+  <span class="corner tree">🎄</span>
+  <span class="corner gifts">🎁</span>
+</div>
+</div>
+<canvas aria-hidden="true"></canvas>
+<div class="frame" aria-hidden="true"><div class="lights"></div></div>
+</div>
+<script>
+  const options = new URLSearchParams(location.search);
+  const stage = document.querySelector('.stage');
+  const panel = document.querySelector('.noel');
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const decor = document.querySelector('.decor');
+  const border = document.querySelector('.frame');
+  const lights = document.querySelector('.lights');
+  const colors = ['#ff5669', '#ffd36a', '#57e9a2', '#7ddaff'];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const random = (min, max) => min + Math.random() * (max - min);
+  let width, height, flakes;
+  let previous = 0;
+  let frame = 0;
+
+  decor.hidden = options.get('decor') === '0';
+  border.hidden = decor.hidden;
+  panel.classList.toggle('snow-only', decor.hidden);
+  const start = Number(options.get('start'));
+  if (start >= 50 && start <= 90) stage.style.setProperty('--noel-top', start + '%');
+  if (options.get('preview') === '1') {
+    stage.classList.add('preview');
+  }
+
+  function makeFlake(y) {
+    const edge = Math.random() < 0.78;
+    const x = edge
+      ? (Math.random() < 0.5 ? random(0.02, 0.14) : random(0.86, 0.98)) * width
+      : random(0, width);
+    return {
+      x, y, edge, radius: random(0.002, edge ? 0.0066 : 0.0045) * width,
+      speed: random(0.045, 0.18) * height, sway: random(0.006, 0.027) * width,
+      phase: random(0, Math.PI * 2), opacity: edge ? random(0.65, 1) : random(0.4, 0.75)
+    };
+  }
+
+  function draw(now) {
+    const elapsed = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
+    previous = now;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#18324770';
+    ctx.lineWidth = Math.max(0.65, width * 0.0012);
+    const panelTop = panel.offsetTop;
+    for (const flake of flakes) {
+      flake.y += flake.speed * elapsed;
+      flake.phase += elapsed * 1.25;
+      if (flake.y > height + 8) Object.assign(flake, makeFlake(-8));
+      ctx.beginPath();
+      const onPanel = flake.y >= panelTop;
+      const radius = Math.max(0.75, flake.radius * (onPanel ? 1.28 : 1));
+      ctx.globalAlpha = onPanel ? Math.min(1, flake.opacity + 0.24) : flake.opacity;
+      ctx.arc(flake.x + Math.sin(flake.phase) * flake.sway, flake.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (!reducedMotion.matches) frame = requestAnimationFrame(draw);
+  }
+
+  function resize() {
+    width = stage.clientWidth;
+    height = stage.clientHeight;
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const count = Math.round(Math.max(80, Math.min(160, width * height / 16000)));
+    flakes = Array.from({ length: count }, () => makeFlake(random(0, height)));
+    if (!decor.hidden) {
+      const bulbCount = Math.max(8, Math.min(42, Math.round(width / 34)));
+      lights.replaceChildren(...Array.from({ length: bulbCount }, (_, index) => {
+        const bulb = document.createElement('span');
+        bulb.className = 'bulb';
+        bulb.style.color = colors[index % colors.length];
+        bulb.style.animationDelay = `-${random(0, 3)}s`;
+        return bulb;
+      }));
+    }
+    cancelAnimationFrame(frame);
+    previous = 0;
+    draw(performance.now());
+  }
+
+  if (ctx) {
+    addEventListener('resize', resize);
+    reducedMotion.addEventListener('change', resize);
+    resize();
+  }
+</script>
+</body>
+</html>
